@@ -334,7 +334,6 @@ pub(crate) fn state_root() -> PathBuf {
         .join("releases")
 }
 
-/// File-name patterns, in lower case, that name this computer's processor.
 /// Download names for this operating system, in lower case.
 fn os_pattern() -> &'static str {
     if cfg!(target_os = "macos") {
@@ -346,6 +345,7 @@ fn os_pattern() -> &'static str {
     }
 }
 
+/// File-name patterns, in lower case, that name this computer's processor.
 fn arch_pattern() -> &'static str {
     // One macOS build often runs on both kinds of Mac.
     if cfg!(target_os = "macos") {
@@ -1158,9 +1158,24 @@ mod tests {
         Ok(lines)
     }
 
+    /// Runs an installed test program, a shell script, and returns what it printed.
     fn program(bin: &Path) -> String {
-        let output = Command::new(bin).output().unwrap();
+        // Through sh, since Windows can't start a script by itself.
+        let output = Command::new("sh").arg(bin).output().unwrap();
         String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    }
+
+    /// The name of `version`'s download for this computer. On Linux it is the
+    /// musl build, which should win over the gnu one published beside it.
+    fn download(version: &str) -> String {
+        let arch = std::env::consts::ARCH;
+        if cfg!(target_os = "macos") {
+            format!("tool-{version}-{arch}-apple-darwin.tar.gz")
+        } else if cfg!(windows) {
+            format!("tool-{version}-{arch}-pc-windows-msvc.tar.gz")
+        } else {
+            format!("tool-{version}-{arch}-unknown-linux-musl.tar.gz")
+        }
     }
 
     #[test]
@@ -1172,16 +1187,16 @@ mod tests {
         let forge = root.path().join("forge");
         fs::create_dir_all(&forge).unwrap();
         let arch = std::env::consts::ARCH;
-        let musl = format!("tool-1.0-{arch}-unknown-linux-musl.tar.gz");
+        let wanted = download("1.0");
         let assets = vec![
             publish(
                 &forge,
                 "1.0",
                 &format!("tool-1.0-{arch}-unknown-linux-gnu.tar.gz"),
             ),
-            publish(&forge, "1.0", &musl),
+            publish(&forge, "1.0", &wanted),
             publish(&forge, "1.0", "tool-1.0-sparc-apple-darwin.tar.gz"),
-            checksum(&forge, &musl, &format!("{musl}.sha256")),
+            checksum(&forge, &wanted, &format!("{wanted}.sha256")),
         ];
         release_json(&forge, "v1.0", &assets);
         let bin_dir = root.path().join("bin");
@@ -1199,24 +1214,24 @@ mod tests {
         assert!(log.iter().any(|l| l == "Checksum verified"), "{log:?}");
         assert_eq!(
             program(&bin_dir.join("tool")),
-            format!("1.0 {musl}"),
-            "musl is preferred"
+            format!("1.0 {wanted}"),
+            "this computer's download, and on Linux musl over gnu"
         );
         let installed = source.query(ID, Operation::Installed).unwrap();
         assert_eq!(installed[0].version.as_deref(), Some("v1.0"));
         assert_eq!(source.query(ID, Operation::Updates).unwrap(), []);
 
         // A damaged download is refused and the installed version is kept.
-        let next = format!("tool-1.1-{arch}-unknown-linux-musl.tar.gz");
+        let next = download("1.1");
         let url = publish(&forge, "1.1", &next);
-        let sums = bare_checksum(&forge, &musl, &format!("{next}.sha256"));
+        let sums = bare_checksum(&forge, &wanted, &format!("{next}.sha256"));
         release_json(&forge, "v1.1", &[url.clone(), sums]);
         let updates = source.query(ID, Operation::Updates).unwrap();
         assert_eq!(updates[0].version.as_deref(), Some("v1.0"));
         assert_eq!(updates[0].new_version.as_deref(), Some("v1.1"));
         let err = run(&source, Operation::Upgrade).unwrap_err();
         assert!(err.to_string().contains("does not match"), "{err}");
-        assert_eq!(program(&bin_dir.join("tool")), format!("1.0 {musl}"));
+        assert_eq!(program(&bin_dir.join("tool")), format!("1.0 {wanted}"));
 
         let sums = checksum(&forge, &next, &format!("{next}.sha256"));
         release_json(&forge, "v1.1", &[url, sums]);
@@ -1289,8 +1304,7 @@ mod tests {
             return;
         }
         let root = tempfile::tempdir().unwrap();
-        let arch = std::env::consts::ARCH;
-        let asset = format!("tool-{arch}-linux.tar.gz");
+        let asset = download("3.0");
         let url = publish(root.path(), "3.0", &asset);
         release_json(root.path(), "v3.0", &[url]);
         let config = ReleaseConfig {
