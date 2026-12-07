@@ -1,0 +1,53 @@
+#!/bin/sh
+. "$(dirname "$0")/_lib.sh"
+case "$1 $2" in
+"install --list")
+    cat <<'OUT'
+bacon v3.20.1:
+    bacon
+cargo-update v18.0.0:
+    cargo-install-update
+    cargo-install-update-config
+just v1.43.1:
+    just
+upgr v0.1.0 (/home/you/src/upgr):
+    upgr
+OUT
+    ;;
+"install-update --list")
+    pause 0.3
+    if marked cargo; then
+        printf '\nPackage       Installed  Latest   Needs update\n'
+        exit 0
+    fi
+    cat <<'OUT'
+    Polling registry 'https://index.crates.io/'.......
+
+Package       Installed  Latest   Needs update
+bacon         v3.20.1    v3.21.0  Yes
+just          v1.43.1    v1.44.0  Yes
+cargo-update  v18.0.0    v18.0.0  No
+OUT
+    ;;
+"install-update --all")
+    mark cargo
+    stream 0.06 <<'OUT'
+    Updating registry 'https://index.crates.io/'
+  Updating bacon v3.20.1 -> v3.21.0
+   Compiling bacon v3.21.0
+    Finished `release` profile [optimized] target(s) in 14.82s
+  Replacing ~/.cargo/bin/bacon
+  Updating just v1.43.1 -> v1.44.0
+   Compiling just v1.44.0
+    Finished `release` profile [optimized] target(s) in 11.07s
+  Replacing ~/.cargo/bin/just
+
+Updated 2 packages.
+OUT
+    ;;
+search*)
+    cat <<'OUT'
+firefox-bookmarks = "0.3.1"   # Read Firefox bookmarks from places.sqlite
+OUT
+    ;;
+esac

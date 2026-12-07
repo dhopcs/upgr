@@ -1,0 +1,28 @@
+# This repository mirrors https://git.dhopcs.org/riley/upgr, where CI,
+# releases and builds run. Pushes to main here (merged PRs) go back to Forgejo;
+# .forgejo/workflows/mirror.yml brings main and tags from there. Pushes are
+# never forced: if the two have diverged, this fails instead of overwriting.
+#
+# Secret FORGEJO_MIRROR_TOKEN: Forgejo token with read/write on repository.
+name: Mirror to Forgejo
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  push:
+    if: github.repository == 'dhopcs/upgr'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Push to Forgejo
+        env:
+          TOKEN: ${{ secrets.FORGEJO_MIRROR_TOKEN }}
+        run: git push "https://oauth2:$TOKEN@git.dhopcs.org/riley/upgr.git" "$GITHUB_REF"

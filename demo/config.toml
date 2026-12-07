@@ -1,0 +1,11 @@
+# Config used by the demo recordings. See demo/README.md.
+
+[general]
+escalation = "sudo"   # demo/bin/sudo just runs the command
+check_on_start = true
+
+[ui]
+preset = "midnight"
+
+[background]
+enabled = false

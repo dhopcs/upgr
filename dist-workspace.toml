@@ -1,0 +1,32 @@
+# Release builds with dist (https://axodotdev.github.io/cargo-dist).
+# CI is ours, and split between two forges:
+#   .forgejo/workflows/release.yml builds Linux, publishes the release on
+#   Forgejo and pushes the tag to the GitHub mirror;
+#   .github/workflows/release.yml then builds macOS and Windows on GitHub's
+#   runners, plus the installers and manifests that cover every platform.
+[workspace]
+members = ["cargo:."]
+
+[dist]
+cargo-dist-version = "0.34.0"
+ci = []
+installers = ["shell", "powershell", "homebrew", "msi"]
+# Linux aarch64 is cross-compiled from x86_64 with cargo-zigbuild.
+targets = [
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+  "aarch64-pc-windows-msvc",
+]
+include = ["assets/upgr.desktop"]
+# The installers fetch archives from GitHub releases, the only hosting dist
+# knows; the CI points `repository` at the mirror for the build.
+hosting = "github"
+tap = "dhopcs/homebrew-upgr"
+formula = "upgr"
+install-path = "CARGO_HOME"
+install-updater = false
+# wix/main.wxs adds a Start menu shortcut and the app's icon to dist's own.
+allow-dirty = ["ci", "msi"]

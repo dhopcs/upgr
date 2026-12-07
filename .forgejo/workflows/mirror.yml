@@ -1,0 +1,29 @@
+# Keep the GitHub mirror in step: push main and release tags there.
+# .github/workflows/mirror.yml does the other direction, so PRs merged on
+# GitHub come back here. Pushes are never forced: if the two have diverged,
+# this fails instead of overwriting either side.
+#
+# Secret GH_MIRROR_TOKEN: GitHub fine-grained token for the mirror with
+# Contents and Workflows read/write (Workflows, because pushed commits may
+# change .github/workflows).
+name: Mirror to GitHub
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+env:
+  GITHUB_MIRROR: dhopcs/upgr
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Push to GitHub
+        env:
+          TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
+        run: git push "https://x-access-token:$TOKEN@github.com/$GITHUB_MIRROR.git" "$GITHUB_REF"

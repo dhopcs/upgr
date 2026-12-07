@@ -1,0 +1,212 @@
+# macOS and Windows release builds, and the files that cover every platform.
+#
+# Releases start on Forgejo (.forgejo/workflows/release.yml): release-plz
+# tags the version, Forgejo builds Linux, publishes its release and pushes
+# the tag here. That tag starts this workflow, which
+#   1. builds macOS (both architectures, plus a universal upgr.app in a .dmg)
+#      and Windows (x64 and arm64, as zips and MSI installers) with dist,
+#   2. waits for Forgejo's Linux archives, .deb and .rpm packages to arrive
+#      in the GitHub release,
+#   3. builds what covers all of them: the shell and PowerShell installers,
+#      the Homebrew formula and cask, the Scoop and winget manifests and
+#      sha256.sum,
+#   4. uploads it all to the release here and on Forgejo.
+#
+# Run it by hand with an existing tag to rebuild or finish a release; assets
+# that are already uploaded are skipped.
+#
+# Secrets:
+#   FORGEJO_RELEASE_TOKEN  Forgejo token with read/write on repository.
+#                          Optional: without it, Forgejo's release only has Linux.
+#   Optional, all four to sign and notarize upgr.app (otherwise ad hoc signed):
+#   APPLE_CERTIFICATE          base64 of a Developer ID Application .p12
+#   APPLE_CERTIFICATE_PASSWORD its password
+#   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD   for notarization
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and publish, e.g. v0.1.0
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  DIST_VERSION: 0.34.0
+  TAG: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}
+  FORGEJO_SERVER: https://git.dhopcs.org
+  FORGEJO_REPO: riley/upgr
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  macos:
+    if: github.repository == 'dhopcs/upgr'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Install dist
+        run: |
+          curl --proto '=https' --tlsv1.2 -LsSf "https://github.com/axodotdev/cargo-dist/releases/download/v$DIST_VERSION/cargo-dist-installer.sh" | sh
+          .github/scripts/dist-github-repo.sh
+      - name: Build
+        run: dist build --tag="$TAG" --artifacts=local --target=aarch64-apple-darwin --target=x86_64-apple-darwin
+      - name: Import the signing certificate
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "No APPLE_CERTIFICATE: upgr.app will be signed ad hoc"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -hex 16)
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$APPLE_CERTIFICATE_PASSWORD" \
+            -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain"
+          identity=$(security find-identity -v -p codesigning "$keychain" | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')
+          echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+      - name: Build upgr.app
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          .github/scripts/macos-app.sh "${TAG#v}" \
+            target/aarch64-apple-darwin/dist/upgr \
+            target/x86_64-apple-darwin/dist/upgr \
+            target/distrib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: |
+            target/distrib/*.tar.xz
+            target/distrib/*.dmg
+          if-no-files-found: error
+
+  windows:
+    if: github.repository == 'dhopcs/upgr'
+    # The 2022 image has the WiX 3 toolset dist builds MSIs with, and MSVC
+    # can build for arm64 there too.
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc, aarch64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - name: Install dist
+        shell: pwsh
+        run: irm "https://github.com/axodotdev/cargo-dist/releases/download/v$env:DIST_VERSION/cargo-dist-installer.ps1" | iex
+      - name: Build
+        run: |
+          .github/scripts/dist-github-repo.sh
+          dist build --tag="$TAG" --artifacts=local --target=x86_64-pc-windows-msvc --target=aarch64-pc-windows-msvc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            target/distrib/*.zip
+            target/distrib/*.msi
+          if-no-files-found: error
+
+  publish:
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v4
+        with:
+          path: target/distrib
+          merge-multiple: true
+      - name: Install dist and msitools
+        run: |
+          curl --proto '=https' --tlsv1.2 -LsSf "https://github.com/axodotdev/cargo-dist/releases/download/v$DIST_VERSION/cargo-dist-installer.sh" | sh
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends msitools
+          .github/scripts/dist-github-repo.sh
+      - name: Wait for the Linux archives from Forgejo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Forgejo pushes the tag before it uploads, so give it time to finish.
+          for attempt in $(seq 1 60); do
+            if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir target/distrib --clobber \
+                 --pattern 'upgr-*-unknown-linux-gnu.tar.xz' --pattern 'upgr*.deb' --pattern 'upgr*.rpm' 2> /dev/null \
+               && [ "$(ls target/distrib/*-unknown-linux-gnu.tar.xz 2> /dev/null | wc -l)" -eq 2 ]; then
+              exit 0
+            fi
+            echo "waiting for the Linux archives ($attempt/60)…"
+            sleep 60
+          done
+          echo "The Linux archives never arrived; check Forgejo's release workflow, then run this again." >&2
+          exit 1
+      - name: Build the installers, manifests and checksums
+        id: build
+        run: |
+          python3 .github/scripts/dist-manifests.py "$TAG" target/distrib \
+            x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
+            aarch64-apple-darwin x86_64-apple-darwin \
+            x86_64-pc-windows-msvc aarch64-pc-windows-msvc
+          dist build --tag="$TAG" --artifacts=global --output-format=json > global.json
+          python3 .github/scripts/package-manifests.py "${TAG#v}" target/distrib target/distrib
+          # sha256.sum from dist doesn't know about the files added after it.
+          (cd target/distrib && sha256sum --binary upgr-universal-apple-darwin.dmg upgr.json \
+             upgr-cask.rb upgr-winget-manifests.zip upgr*.deb upgr*.rpm >> sha256.sum)
+          {
+            # Linux and its checksums are on both releases already.
+            ls target/distrib/*.tar.xz target/distrib/*.zip target/distrib/*.msi target/distrib/*.dmg \
+              target/distrib/*.{tar.xz,zip,msi}.sha256 | grep -v -- '-unknown-linux-gnu'
+            for name in sha256.sum upgr.json upgr-cask.rb upgr-winget-manifests.zip; do
+              echo "target/distrib/$name"
+            done
+            jq -r '.upload_files[]' global.json | grep -v 'sha256.sum$'
+          } | sort -u > files.txt
+          cat files.txt
+          jq -r '.announcement_changelog // ""' global.json > notes.md
+          echo "prerelease=$(jq -r '.announcement_is_prerelease // false' global.json)" >> "$GITHUB_OUTPUT"
+      - name: Publish on GitHub
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PRERELEASE: ${{ steps.build.outputs.prerelease }}
+        run: |
+          mapfile -t files < files.txt
+          .forgejo/scripts/publish-release.sh github "$TAG" notes.md "$PRERELEASE" "${files[@]}"
+      - name: Publish on Forgejo
+        env:
+          TOKEN: ${{ secrets.FORGEJO_RELEASE_TOKEN }}
+          SERVER: ${{ env.FORGEJO_SERVER }}
+          REPO: ${{ env.FORGEJO_REPO }}
+          PRERELEASE: ${{ steps.build.outputs.prerelease }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "FORGEJO_RELEASE_TOKEN isn't set: Forgejo's release keeps only Linux"
+            exit 0
+          fi
+          mapfile -t files < files.txt
+          .forgejo/scripts/publish-release.sh forgejo "$TAG" notes.md "$PRERELEASE" "${files[@]}"

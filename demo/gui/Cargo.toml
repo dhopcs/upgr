@@ -1,0 +1,20 @@
+# Records scripted GUI demos of upgr. Kept out of upgr's own dependency tree
+# on purpose: build and run it through demo/render-gui.sh.
+[package]
+name = "upgr-demo-gui"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1.0"
+eframe = { version = "0.38", default-features = false }
+egui = "0.38"
+egui_kittest = { version = "0.38", features = ["eframe", "wgpu"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+upgr = { path = "../..", default-features = false, features = ["gui", "background"] }
+
+[profile.dev]
+opt-level = 2

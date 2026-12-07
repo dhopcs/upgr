@@ -1,0 +1,28 @@
+// Resources of upgr.exe and upgrw.exe, compiled by build.rs on Windows.
+// UPGR_VERSION_* come from build.rs.
+#pragma code_page(65001)
+
+1 ICON "upgr.ico"
+1 24 "upgr.manifest"
+
+1 VERSIONINFO
+FILEVERSION UPGR_VERSION_MAJOR, UPGR_VERSION_MINOR, UPGR_VERSION_PATCH, 0
+PRODUCTVERSION UPGR_VERSION_MAJOR, UPGR_VERSION_MINOR, UPGR_VERSION_PATCH, 0
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "upgr"
+      VALUE "FileDescription", "upgr"
+      VALUE "ProductName", "upgr"
+      VALUE "LegalCopyright", "MIT OR Apache-2.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

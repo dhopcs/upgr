@@ -1,0 +1,234 @@
+# upgr configuration.
+#
+# Every option here can also be changed from the GUI (Settings).
+# Values shown are the defaults; uncomment a line to change it.
+
+[general]
+# Answer "yes" to package manager prompts in the CLI. The GUI always does,
+# because it has no terminal to prompt in. `upgr --yes` does the same for one run.
+assume_yes = false
+
+# How privileged commands gain root: auto, sudo, doas, run0, pkexec, gsudo or none.
+# "auto" prefers sudo in a terminal and pkexec/run0 (graphical prompts) in the GUI.
+# On macOS it uses sudo, which asks with a password window in the GUI. On
+# Windows it uses gsudo (a UAC prompt), or Windows 11's sudo in a terminal.
+escalation = "auto"
+
+# Look for updates as soon as the GUI opens.
+check_on_start = true
+
+[install]
+# When `upgr install firefox` finds firefox in more than one source, use the
+# first of these that has it; otherwise upgr asks. Ids are listed by
+# `upgr sources`. For example: prefer = ["pacman", "flatpak", "aur"]
+prefer = []
+# Ask every time, even when `prefer` settles it (like `upgr install --ask`).
+always_ask = false
+
+[ui]
+# midnight, daylight, dusk, forest or paper
+preset = "midnight"
+# Interface zoom, 0.6 to 2.5.
+scale = 1.0
+# Corner radius in points.
+radius = 6
+# Tighter spacing.
+compact = false
+# Interface font: hyperlegible, geist or instrument
+font = "hyperlegible"
+# Font for commands and output: hyperlegible or geist
+code_font = "hyperlegible"
+# small, default, large or larger
+text_size = "default"
+
+# Replace individual preset colors:
+# [ui.colors]
+# accent = "#e785ff"
+# background = "#101010"
+# Slots: background, surface, border, text, muted, accent, success, warning, danger
+
+[background]
+# Keep upgr running after its window closes: a tray icon, update checks,
+# notifications and the automations below. The app starts it for you
+# (`upgr daemon`); nothing runs on its own while this is off.
+enabled = false
+# Start in the background when you log in.
+start_at_login = true
+# Show an icon in the system tray (StatusNotifierItem). Without one, upgr
+# still runs in the background; open the window from your app menu.
+tray = true
+
+# Turn managers off, or keep them out of "upgrade everything" (`upgr up`).
+# Ids are listed by `upgr sources`.
+#
+# [managers.docker]
+# enabled = true
+# upgrade = false
+
+# Custom managers run shell snippets with `sh -c`, or with PowerShell on
+# Windows. Define only the operations you need: search, installed, updates,
+# refresh, upgrade, install, remove, clean. {query} and {packages} are
+# replaced by arguments quoted for that shell.
+#
+# Query output (search, installed, updates) is parsed line by line with a regex.
+# Named groups: name (required), version, new_version, description.
+# Without a pattern, "name version" style lines are understood.
+#
+# Reusing a built-in id (for example "flatpak") replaces the built-in.
+#
+# [[custom]]
+# id = "gem"
+# name = "RubyGems"
+# description = "Ruby libraries and command-line tools"
+# requires = "gem"    # only offered when this program is on PATH
+# root = false        # run non-query commands with privilege escalation
+#
+# [custom.commands]
+# search = "gem search {query}"
+# installed = "gem list"
+# updates = "gem outdated"
+# upgrade = "gem update"
+# install = "gem install {packages}"
+# remove = "gem uninstall {packages}"
+# clean = "gem cleanup"
+#
+# [custom.patterns]
+# search = '^(?P<name>\S+) \((?P<version>[^)]+)\)'
+# installed = '^(?P<name>\S+) \((?:default: )?(?P<version>[^,)]+)'
+# updates = '^(?P<name>\S+) \((?P<version>\S+) < (?P<new_version>[^)]+)\)'
+#
+# A custom step that only takes part in `upgr up`:
+#
+# [[custom]]
+# id = "firmware"
+# name = "Firmware"
+# requires = "fwupdmgr"
+#
+# [custom.commands]
+# upgrade = "fwupdmgr refresh && fwupdmgr update -y"
+
+# Programs you build from source. Each [[git]] entry is a repository; all of
+# them together are the source "git" (`upgr up -m git`, `upgr install -m git
+# neovim`). Checking for updates fetches; updating fast-forwards (or checks out
+# the newest matching tag), then runs build and install in the checkout.
+# They can read UPGR_REPO, UPGR_DIR, UPGR_OLD and UPGR_NEW. build, install and
+# uninstall run with `sh -c`; on Windows that needs Git for Windows' sh on PATH.
+#
+# With neither branch nor tags, the checked-out branch's upstream is followed.
+# Without dir, the checkout lives in ~/.local/share/upgr/src/<name>; point dir
+# at a directory you already build by hand and upgr adopts it as it is.
+#
+# [[git]]
+# name = "neovim"
+# url = "https://github.com/neovim/neovim.git"
+# tags = "v*"           # or: branch = "master"
+# build = "make CMAKE_BUILD_TYPE=Release"
+# install = "make install"
+# uninstall = ""        # run by `upgr remove` before the checkout is deleted
+# root = true           # run install and uninstall with privilege escalation
+#
+# [[git]]
+# name = "mytool"
+# dir = "~/src/mytool"
+# install = "cargo install --locked --path ."
+
+# Programs downloaded from GitHub, GitLab, Forgejo or Gitea releases. Each
+# [[release]] entry is one program; all of them together are the source
+# "releases". Checking for updates asks the forge for the latest release.
+# Installing downloads the file that fits this computer, checks it against a
+# published SHA-256 checksum when there is one, unpacks it and copies the
+# programs into bin_dir. Set GITHUB_TOKEN to be allowed more GitHub requests.
+# The steps are a POSIX shell script; on Windows that needs Git for Windows'
+# sh on PATH.
+#
+# [[release]]
+# name = "ripgrep"
+# repo = "BurntSushi/ripgrep"     # or https://codeberg.org/owner/name, https://gitlab.com/…
+# bin = ["rg"]                    # programs in the download; default: name
+# asset = ""                      # file name pattern, e.g. "*linux*amd64*.tar.gz|*.AppImage";
+#                                 # empty picks the build for this computer
+# bin_dir = "~/.local/bin"        # /usr/local/bin with root = true
+# prerelease = false
+# root = false
+#
+# Anything else, such as a package, can use its own steps. They run in the
+# unpacked download and see UPGR_FILE, UPGR_DIR, UPGR_VERSION, UPGR_OLD and
+# UPGR_BIN_DIR:
+#
+# [[release]]
+# name = "tool"
+# repo = "https://git.example.com/me/tool"
+# forge = "forgejo"               # github, gitlab or forgejo (also gitea); only for
+#                                 # hosts upgr can't recognise
+# asset = "*amd64.deb"
+# install = "apt-get install -y \"$UPGR_FILE\""
+# uninstall = "apt-get remove -y tool"
+# root = true
+
+# Automations decide what upgr does in the background, including every
+# notification it sends. Each rule is: when <trigger>, for <sources>,
+# if <conditions>, then <steps>. Leaving them all out uses the defaults
+# below; `automation = []` means none at all.
+#
+# when (`on`):
+#   updates   a background check found updates; only_new = false reacts
+#             after every check, not just to updates it hasn't seen
+#   interval  every = "30m", "6h", "1d" or "1h30m"
+#   daily     at = "03:00", optionally days = ["sat", "sun"]
+#   startup   when upgr starts in the background, usually at login
+#   finished  a task finished: outcome = ["succeeded", "failed", "stopped"]
+#             (any when left out), by = "automation", "me" or "anyone"
+#
+# for: "all", a family ("system", "apps", "containers", "dev", "custom"),
+#   a list of source ids, or "others": a catch-all for the sources that no
+#   rule above it, with the same kind of trigger, covers.
+#
+# if (all must hold): between = ["22:00", "06:00"], days = ["mon"],
+#   plugged_in = true, root = false (sources that need no password),
+#   and, for updates only, min_updates = 10, includes = ["linux*"],
+#   excludes = ["linux*", "nvidia*"], waited_days = 7.
+#
+# then, in order: "check", "notify", "upgrade", "refresh", "clean",
+#   "open", or { run = "shell command" } (PowerShell on Windows). Commands see UPGR_RULE,
+#   UPGR_SOURCES and UPGR_UPDATES. When a step fails, later steps that
+#   change things are skipped; notifications still go out. Rules about
+#   finished tasks can only notify, run commands or open upgr.
+#
+# The defaults:
+#
+# [[automation]]
+# id = "check"
+# name = "Check for updates"
+# when = { on = "interval", every = "6h" }
+# then = ["check"]
+#
+# [[automation]]
+# id = "apps"
+# name = "Keep apps up to date"
+# enabled = false
+# when = { on = "updates" }
+# for = "apps"
+# if = { plugged_in = true }
+# then = ["upgrade"]
+#
+# [[automation]]
+# id = "notify-updates"
+# name = "Tell me about new updates"
+# when = { on = "updates" }
+# for = "others"
+# then = ["notify"]
+#
+# [[automation]]
+# id = "notify-problems"
+# name = "Tell me when something goes wrong"
+# when = { on = "finished", outcome = ["failed"] }
+# then = ["notify"]
+#
+# Take a snapshot, then update the system overnight unless the kernel changes:
+#
+# [[automation]]
+# id = "nightly"
+# when = { on = "daily", at = "03:00" }
+# for = "system"
+# if = { plugged_in = true }
+# then = ["check", { run = "snapper create -d before-upgr" }, "upgrade", "notify"]

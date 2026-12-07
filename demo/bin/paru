@@ -1,0 +1,44 @@
+#!/bin/sh
+. "$(dirname "$0")/_lib.sh"
+case "$1" in
+-Ss)
+    cat <<'OUT'
+aur/firefox-nightly 148.0a1.20251205-1 (+421 1.92)
+    Standalone web browser from mozilla.org, nightly build
+aur/firefox-pwa 2.17.0-1 (+52 0.60)
+    Install, manage and use Progressive Web Apps in Firefox
+OUT
+    ;;
+-Qu)
+    pause 0.6
+    marked aur && exit 0
+    cat <<'OUT'
+visual-studio-code-bin 1.106.2-1 -> 1.106.3-1
+zen-browser-bin 1.17.9b-1 -> 1.17.10b-1
+OUT
+    ;;
+-Su)
+    mark aur
+    stream 0.06 <<'OUT'
+:: Looking for AUR upgrades...
+:: Resolving dependencies...
+:: Calculating conflicts...
+:: Calculating inner conflicts...
+
+Aur (2)  visual-studio-code-bin-1.106.3-1  zen-browser-bin-1.17.10b-1
+
+:: Proceed to review? [Y/n]: n
+:: Downloading PKGBUILDs...
+ PKGBUILDs up to date
+==> Making package: zen-browser-bin 1.17.10b-1
+==> Retrieving sources...
+==> Validating source files with sha256sums...
+==> Finished making: zen-browser-bin 1.17.10b-1
+==> Making package: visual-studio-code-bin 1.106.3-1
+==> Finished making: visual-studio-code-bin 1.106.3-1
+(1/2) upgrading zen-browser-bin                    [###########] 100%
+(2/2) upgrading visual-studio-code-bin             [###########] 100%
+OUT
+    ;;
+-S) echo ":: Resolving dependencies..."; echo "(1/1) installing $3" ;;
+esac

@@ -1,0 +1,64 @@
+#!/bin/sh
+. "$(dirname "$0")/_lib.sh"
+T="$(printf '\t')"
+case "$1" in
+list)
+    marked flatpak-firefox && printf 'org.mozilla.firefox\t146.0\tFirefox\tFast, Private & Safe Web Browser\n'
+    cat <<OUT
+com.spotify.Client${T}1.2.74.477${T}Spotify${T}Online music streaming service
+md.obsidian.Obsidian${T}1.10.6${T}Obsidian${T}Markdown-based knowledge base
+org.gimp.GIMP${T}3.0.6${T}GNU Image Manipulation Program${T}Create images and edit photographs
+org.signal.Signal${T}7.80.0${T}Signal Desktop${T}Private messenger
+OUT
+    ;;
+remote-ls)
+    pause 0.5
+    marked flatpak && exit 0
+    cat <<OUT
+md.obsidian.Obsidian${T}1.10.7
+org.gimp.GIMP${T}3.0.8
+org.signal.Signal${T}7.81.1
+OUT
+    ;;
+search)
+    cat <<OUT
+org.mozilla.firefox${T}146.0${T}Firefox${T}Fast, Private & Safe Web Browser
+io.gitlab.librewolf-community${T}146.0-1${T}LibreWolf${T}A custom version of Firefox, focused on privacy
+OUT
+    ;;
+update)
+    [ "$2" = --appstream ] && { echo "Updating appstream data for remote flathub"; exit 0; }
+    if [ "$DEMO_SCENARIO" = offline ]; then
+        echo 'Looking for updates…'; pause 0.5
+        echo "error: Unable to load summary from remote flathub: Could not resolve host: dl.flathub.org" >&2
+        exit 1
+    fi
+    mark flatpak
+    stream 0.07 <<'OUT'
+Looking for updates…
+
+    ID                              Branch   Op   Remote    Download
+ 1. md.obsidian.Obsidian            stable   u    flathub   112.4 MB / 118.0 MB
+ 2. org.gimp.GIMP                   stable   u    flathub    64.1 MB / 81.6 MB
+ 3. org.signal.Signal               stable   u    flathub   140.9 MB / 143.2 MB
+
+Updates complete.
+OUT
+    ;;
+install)
+    shift
+    while [ "${1#-}" != "$1" ]; do shift; done
+    mark flatpak-firefox
+    stream 0.12 <<OUT
+Looking for matches…
+Required runtime for $1/x86_64/stable (runtime/org.freedesktop.Platform/x86_64/25.08) found in remote flathub
+
+    ID                                    Branch   Op   Remote    Download
+ 1. org.freedesktop.Platform.GL.default   25.08    i    flathub   142.6 MB / 142.6 MB
+$(printf ' 2. %-37s stable   i    flathub    98.3 MB / 98.3 MB' "$1")
+
+Installation complete.
+OUT
+    ;;
+uninstall) echo "Nothing unused to uninstall" ;;
+esac

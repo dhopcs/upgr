@@ -1,0 +1,174 @@
+# Releases start here on Forgejo, and GitHub builds macOS and Windows.
+#
+# On every push to main, release-plz:
+#   1. tags the version in Cargo.toml if it has no tag yet, which is what
+#      merging a release PR does, and
+#   2. opens or updates the release PR: the next version and its changelog,
+#      worked out from the commits since the last tag.
+# When step 1 made a tag, `build` builds Linux with dist, packages it as .deb
+# and .rpm, publishes the Forgejo release, copies the tag and release to the
+# GitHub mirror and updates the AUR packages upgr-bin and upgr. The
+# tag starts .github/workflows/release.yml there, which builds macOS and
+# Windows, adds the installers and package manifests that cover every
+# platform, and uploads them to both releases.
+#
+# Run it by hand with an existing tag to rebuild a release or finish one that
+# failed halfway; assets that are already uploaded are skipped.
+#
+# Secrets:
+#   RELEASE_TOKEN    Forgejo token with read/write on repository and issues.
+#                    Not the automatic token: the PR and tag it pushes must
+#                    trigger workflows.
+#   GH_MIRROR_TOKEN  GitHub fine-grained token for the mirror with Contents
+#                    and Workflows read/write. Optional here: without it the
+#                    GitHub release is skipped.
+#   AUR_SSH_KEY      Private SSH key of the AUR account that maintains upgr
+#                    and upgr-bin. Optional: without it the AUR is skipped.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and publish, e.g. v0.1.0
+        required: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RELEASE_PLZ_VERSION: 0.5.0
+  DIST_VERSION: 0.34.0
+  NFPM_VERSION: 2.49.0
+  NFPM_SHA256: 2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7
+  GITHUB_MIRROR: dhopcs/upgr
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release-plz:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    env:
+      TOKEN: ${{ secrets.RELEASE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN }}
+      - uses: ./.forgejo/actions/rust
+      - name: Install release-plz
+        run: |
+          curl -sSLf "https://github.com/release-plz/release-plz/releases/download/release-plz-v$RELEASE_PLZ_VERSION/release-plz-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar xz -C "$HOME/.cargo/bin" release-plz
+          git config --global user.name "release-plz"
+          git config --global user.email "release-plz@noreply.invalid"
+      - name: Tag the release
+        id: release
+        run: |
+          release-plz release --forge gitea --git-token "$TOKEN" -o json | tee release.json
+          echo "tag=$(jq -r '.releases[0].tag // empty' release.json)" >> "$GITHUB_OUTPUT"
+      - name: Open or update the release PR
+        run: |
+          git fetch --tags --force
+          release-plz release-pr --forge gitea --git-token "$TOKEN"
+
+  build:
+    needs: release-plz
+    if: always() && (github.event_name == 'workflow_dispatch' || needs.release-plz.outputs.tag != '')
+    runs-on: ubuntu-latest
+    # Ubuntu 22.04 sets the glibc floor at 2.35 (Debian 12, Ubuntu 22.04,
+    # Fedora 36 and newer), whatever image ubuntu-latest maps to.
+    container:
+      image: ghcr.io/catthehacker/ubuntu:act-22.04
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || needs.release-plz.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+      - uses: ./.forgejo/actions/rust
+      - name: Install dist, cargo-zigbuild and nfpm
+        run: |
+          sudo=; [ "$(id -u)" = 0 ] || sudo=sudo
+          if ! command -v pip3 > /dev/null || ! command -v jq > /dev/null; then
+            $sudo apt-get update
+            $sudo apt-get install -y --no-install-recommends python3-pip jq
+          fi
+          # cargo-zigbuild brings zig along; dist uses it for aarch64.
+          pip3 install --user cargo-zigbuild
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          curl --proto '=https' --tlsv1.2 -LsSf "https://github.com/axodotdev/cargo-dist/releases/download/v$DIST_VERSION/cargo-dist-installer.sh" | sh
+          curl --proto '=https' --tlsv1.2 -LsSf -o nfpm.tar.gz \
+            "https://github.com/goreleaser/nfpm/releases/download/v$NFPM_VERSION/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          echo "$NFPM_SHA256  nfpm.tar.gz" | sha256sum --check --quiet
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf nfpm.tar.gz -C "$HOME/.local/bin" nfpm
+          rm nfpm.tar.gz
+      - name: Build
+        id: build
+        run: |
+          # The installers download from the GitHub mirror; see the script.
+          .github/scripts/dist-github-repo.sh
+          dist build --tag="$TAG" --artifacts=local --output-format=json \
+            --target=x86_64-unknown-linux-gnu --target=aarch64-unknown-linux-gnu > dist-manifest.json
+          jq -r '.announcement_changelog // ""' dist-manifest.json > notes.md
+          jq -r '.upload_files[]' dist-manifest.json > files.txt
+          echo "prerelease=$(jq -r '.announcement_is_prerelease // false' dist-manifest.json)" >> "$GITHUB_OUTPUT"
+          echo "Notes:"; cat notes.md
+      - name: Build the .deb and .rpm packages
+        run: |
+          # Listed first, so they're on the release before the archives
+          # GitHub's release workflow waits for.
+          .forgejo/scripts/linux-packages.sh "${TAG#v}" target/distrib > packages.txt
+          cat packages.txt files.txt > all.txt
+          mv all.txt files.txt
+          cat files.txt
+      - name: Publish on Forgejo
+        env:
+          TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          SERVER: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          PRERELEASE: ${{ steps.build.outputs.prerelease }}
+        run: |
+          mapfile -t files < files.txt
+          .forgejo/scripts/publish-release.sh forgejo "$TAG" notes.md "$PRERELEASE" "${files[@]}"
+      - name: Copy to GitHub
+        env:
+          TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
+          REPO: ${{ env.GITHUB_MIRROR }}
+          PRERELEASE: ${{ steps.build.outputs.prerelease }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "GH_MIRROR_TOKEN isn't set: skipping the GitHub release"
+            exit 0
+          fi
+          # The mirror workflow pushes tags too, but the release needs the tag
+          # there now. Pushing a tag GitHub already has is a no-op.
+          git push "https://x-access-token:$TOKEN@github.com/$REPO.git" "refs/tags/$TAG"
+          mapfile -t files < files.txt
+          .forgejo/scripts/publish-release.sh github "$TAG" notes.md "$PRERELEASE" "${files[@]}"
+      - name: Publish to the AUR
+        env:
+          AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+          SERVER: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          PRERELEASE: ${{ steps.build.outputs.prerelease }}
+        run: |
+          if [ -z "$AUR_SSH_KEY" ]; then
+            echo "AUR_SSH_KEY isn't set: skipping the AUR"
+            exit 0
+          fi
+          if [ "$PRERELEASE" = true ]; then
+            echo "$TAG is a pre-release: the AUR keeps the last release"
+            exit 0
+          fi
+          # The same archive the source package downloads, for its checksum.
+          curl --proto '=https' --tlsv1.2 -LsSf -o source.tar.gz "$SERVER/$REPO/archive/$TAG.tar.gz"
+          python3 .forgejo/scripts/aur.py "${TAG#v}" target/distrib source.tar.gz aur
+          .forgejo/scripts/aur-push.sh aur/upgr-bin aur/upgr

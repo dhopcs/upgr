@@ -1,0 +1,20 @@
+#!/bin/sh
+. "$(dirname "$0")/_lib.sh"
+T="$(printf '\t')"
+case "$1" in
+ls) echo '{"dependencies":{"pnpm":{"version":"10.24.0"},"prettier":{"version":"3.7.3"},"typescript":{"version":"5.9.3"}}}' ;;
+outdated)
+    pause 0.5
+    marked npm && { echo '{}'; exit 0; }
+    echo '{"prettier":{"current":"3.7.3","wanted":"3.7.4","latest":"3.7.4"},"typescript":{"current":"5.9.3","wanted":"5.9.4","latest":"5.9.4"}}'
+    exit 1
+    ;;
+search) printf 'firefox-profile%sCreate Firefox profiles from Node%s%s4.7.0\n' "$T" "$T" "$T" ;;
+update)
+    mark npm
+    stream 0.08 <<'OUT'
+
+changed 2 packages in 3s
+OUT
+    ;;
+esac

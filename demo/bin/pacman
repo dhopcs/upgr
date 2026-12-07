@@ -1,0 +1,150 @@
+#!/bin/sh
+. "$(dirname "$0")/_lib.sh"
+case "$1" in
+-Q)
+    marked pacman-firefox && echo 'firefox 146.0-1'
+    cat <<'OUT'
+base 3-2
+bash 5.3.3-2
+btop 1.4.5-1
+fd 10.3.0-1
+fish 4.2.1-1
+git 2.52.0-1
+helix 25.07.1-2
+linux 6.17.9.arch1-1
+linux-firmware 20251125-1
+mesa 1:25.3.0-1
+mpv 1:0.41.0-1
+neovim 0.11.5-1
+pipewire 1:1.4.9-1
+python 3.13.9-1
+ripgrep 15.1.0-1
+systemd 258.2-1
+vulkan-radeon 1:25.3.0-1
+wezterm 20250602-1
+zellij 0.43.1-1
+OUT
+    ;;
+-Qm)
+    cat <<'OUT'
+visual-studio-code-bin 1.106.2-1
+zen-browser-bin 1.17.9b-1
+OUT
+    ;;
+-Ss)
+    installed=""
+    marked pacman-firefox && installed=" [installed]"
+    cat <<OUT
+extra/firefox 146.0-1$installed
+    Fast, Private & Safe Web Browser
+extra/firefox-developer-edition 147.0b5-1
+    Fast, Private & Safe Web Browser (Developer Edition)
+extra/firefox-ublock-origin 1.67.0-1
+    Efficient blocker add-on for various browsers
+extra/firefox-i18n-de 146.0-1
+    German language pack for Firefox
+OUT
+    ;;
+-Syu)
+    pause 0.3
+    if [ "$DEMO_SCENARIO" = locked ]; then
+        echo ':: Synchronizing package databases...'
+        echo 'error: failed to init transaction (unable to lock database)' >&2
+        echo 'error: could not lock database: File exists' >&2
+        echo "  if you're sure a package manager is not already running, you" >&2
+        echo '  can remove /var/lib/pacman/db.lck' >&2
+        exit 1
+    fi
+    mark pacman
+    stream 0.05 <<'OUT'
+:: Synchronizing package databases...
+ core is up to date
+ extra is up to date
+:: Starting full system upgrade...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (5) linux-6.18.1.arch1-1  mesa-1:25.3.1-1  python-3.13.10-1
+             systemd-258.3-1  vulkan-radeon-1:25.3.1-1
+
+Total Download Size:   214.37 MiB
+Total Installed Size:  612.05 MiB
+
+:: Proceed with installation? [Y/n] y
+:: Retrieving packages...
+ linux-6.18.1.arch1-1-x86_64          148.2 MiB  42.1 MiB/s 00:04 [###########] 100%
+ mesa-1:25.3.1-1-x86_64                38.6 MiB  40.3 MiB/s 00:01 [###########] 100%
+ systemd-258.3-1-x86_64                 9.4 MiB  38.0 MiB/s 00:00 [###########] 100%
+(5/5) checking keys in keyring                     [###########] 100%
+(5/5) checking package integrity                   [###########] 100%
+:: Processing package changes...
+(1/5) upgrading linux                              [###########] 100%
+(2/5) upgrading mesa                               [###########] 100%
+(3/5) upgrading python                             [###########] 100%
+(4/5) upgrading systemd                            [###########] 100%
+(5/5) upgrading vulkan-radeon                      [###########] 100%
+:: Running post-transaction hooks...
+(1/3) Updating module dependencies...
+(2/3) Updating linux initcpios...
+(3/3) Arming ConditionNeedsUpdate...
+OUT
+    ;;
+-S)
+    shift
+    while [ "${1#-}" != "$1" ]; do shift; done
+    pkg="$1"
+    case "$pkg" in
+    firefox) version=146.0-1 ;;
+    firefox-developer-edition) version=147.0b5-1 ;;
+    *) version=1.0-1 ;;
+    esac
+    mark "pacman-$pkg"
+    pause 0.2
+    stream 0.06 <<OUT
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (1) $pkg-$version
+
+Total Download Size:    79.62 MiB
+Total Installed Size:  259.31 MiB
+
+:: Proceed with installation? [Y/n] y
+:: Retrieving packages...
+$(printf ' %-34s 79.6 MiB  41.8 MiB/s 00:02 [###########] 100%%' "$pkg-$version-x86_64")
+(1/1) checking keys in keyring                     [###########] 100%
+(1/1) checking package integrity                   [###########] 100%
+(1/1) loading package files                        [###########] 100%
+(1/1) checking for file conflicts                  [###########] 100%
+:: Processing package changes...
+$(printf '(1/1) installing %-34s [###########] 100%%' "$pkg")
+Optional dependencies for $pkg
+    hunspell-en_US: Spell checking, American English
+    xdg-desktop-portal: Screensharing with Wayland
+:: Running post-transaction hooks...
+(1/3) Arming ConditionNeedsUpdate...
+(2/3) Updating icon theme caches...
+(3/3) Updating the desktop file MIME type cache...
+OUT
+    ;;
+-Rns)
+    shift
+    stream 0.05 <<OUT
+checking dependencies...
+:: Do you want to remove these packages? [Y/n] y
+:: Processing package changes...
+(1/1) removing $1                                  [###########] 100%
+OUT
+    ;;
+-Sc)
+    stream 0.05 <<'OUT'
+Packages to keep:
+  All locally installed packages
+Cache directory: /var/cache/pacman/pkg/
+:: Do you want to remove all other packages from cache? [Y/n] y
+removing old packages from cache...
+OUT
+    ;;
+-Qu) exec "$(dirname "$0")/checkupdates" ;;
+*) echo "error: no operation specified" >&2; exit 1 ;;
+esac

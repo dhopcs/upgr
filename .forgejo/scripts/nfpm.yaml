@@ -1,0 +1,83 @@
+# The .deb and .rpm packages, made with nfpm (https://nfpm.goreleaser.com)
+# by linux-packages.sh, from one unpacked release archive. Paths are relative
+# to that archive's directory; the script sets ARCH and VERSION.
+name: upgr
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+release: 1
+section: admin
+priority: optional
+maintainer: Riley Thompson
+homepage: https://git.dhopcs.org/riley/upgr
+license: MIT OR Apache-2.0
+description: |-
+  One frontend for every package manager
+  Upgrade, search, install and remove software from pacman, APT, DNF,
+  Flatpak, Snap, Homebrew, cargo, npm, Docker and more, from one command or
+  one app.
+
+contents:
+  - src: upgr
+    dst: /usr/bin/upgr
+    file_info:
+      mode: 0755
+  - src: upgr.desktop
+    dst: /usr/share/applications/upgr.desktop
+  - src: completions/upgr.bash
+    dst: /usr/share/bash-completion/completions/upgr
+  - src: completions/upgr.fish
+    dst: /usr/share/fish/vendor_completions.d/upgr.fish
+  # Debian's zsh looks in vendor-completions, everyone else's in site-functions.
+  - src: completions/_upgr
+    dst: /usr/share/zsh/vendor-completions/_upgr
+    packager: deb
+  - src: completions/_upgr
+    dst: /usr/share/zsh/site-functions/_upgr
+    packager: rpm
+  - src: copyright
+    dst: /usr/share/doc/upgr/copyright
+    packager: deb
+  - src: LICENSE-MIT
+    dst: /usr/share/licenses/upgr/LICENSE-MIT
+    packager: rpm
+  - src: LICENSE-APACHE
+    dst: /usr/share/licenses/upgr/LICENSE-APACHE
+    packager: rpm
+
+# The app loads its display libraries when it opens, so they are only
+# recommended: the command line runs without them, on a server say.
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.35)
+      - libgcc-s1
+    recommends:
+      - libegl1
+      - libwayland-client0
+      - libwayland-egl1
+      - libx11-6
+      - libx11-xcb1
+      - libxcursor1
+      - libxi6
+      - libxkbcommon0
+      - libxkbcommon-x11-0
+      - libxrandr2
+      - xdg-desktop-portal
+  # Sonames rather than package names, which differ between Fedora and openSUSE.
+  rpm:
+    depends:
+      - libc.so.6(GLIBC_2.35)(64bit)
+      - libgcc_s.so.1()(64bit)
+    recommends:
+      - libEGL.so.1()(64bit)
+      - libwayland-client.so.0()(64bit)
+      - libwayland-egl.so.1()(64bit)
+      - libX11.so.6()(64bit)
+      - libX11-xcb.so.1()(64bit)
+      - libXcursor.so.1()(64bit)
+      - libXi.so.6()(64bit)
+      - libxkbcommon.so.0()(64bit)
+      - libxkbcommon-x11.so.0()(64bit)
+      - libXrandr.so.2()(64bit)
+      - xdg-desktop-portal

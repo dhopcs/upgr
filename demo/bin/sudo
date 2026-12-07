@@ -1,0 +1,4 @@
+#!/bin/sh
+# Fake sudo: runs the command as-is, so demos show `sudo …` without a password.
+while [ $# -gt 0 ]; do case "$1" in -*) shift ;; *) break ;; esac; done
+exec "$@"

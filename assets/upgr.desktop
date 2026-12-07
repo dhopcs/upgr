@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=upgr
+GenericName=Software Updater
+Comment=Update, find and install software from every package source
+Exec=upgr gui
+Icon=system-software-update
+Terminal=false
+Categories=Settings;PackageManager;
+Keywords=update;upgrade;install;package;pacman;aur;flatpak;snap;apt;dnf;docker;
+StartupWMClass=upgr
