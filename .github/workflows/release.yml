@@ -144,6 +144,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+      - name: Use the scripts of the workflow's commit
+        # The same commit for a tag push; a run by hand for an older tag gets
+        # the fixed scripts.
+        run: git checkout "$GITHUB_SHA" -- .github/scripts .forgejo/scripts
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v4
         with:

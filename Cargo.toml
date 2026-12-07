@@ -7,6 +7,7 @@ description = "One frontend for every package manager: upgrade, search, install 
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 repository = "https://git.dhopcs.org/riley/upgr"
+homepage = "https://git.dhopcs.org/riley/upgr"
 keywords = ["package-manager", "upgrade", "pacman", "paru", "apt", "egui"]
 categories = ["command-line-utilities", "gui"]
 publish = false

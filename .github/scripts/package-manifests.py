@@ -198,6 +198,8 @@ def main() -> None:
     version, distrib, out = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
     root = pathlib.Path(__file__).resolve().parents[2]
     package = tomllib.loads((root / "Cargo.toml").read_text())["package"]
+    # Releases up to 0.1.0 have no homepage in Cargo.toml.
+    package.setdefault("homepage", package["repository"])
     out.mkdir(parents=True, exist_ok=True)
     (out / "upgr.json").write_text(scoop(version, package, distrib))
     (out / "upgr-cask.rb").write_text(cask(version, package, distrib))
