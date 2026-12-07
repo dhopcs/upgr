@@ -10,7 +10,8 @@
 #   3. builds what covers all of them: the shell and PowerShell installers,
 #      the Homebrew formula and cask, the Scoop and winget manifests and
 #      sha256.sum,
-#   4. uploads it all to the release here and on Forgejo.
+#   4. uploads it all to the release here and on Forgejo,
+#   5. puts the formula and cask in the Homebrew tap.
 #
 # Run it by hand with an existing tag to rebuild or finish a release; assets
 # that are already uploaded are skipped.
@@ -18,6 +19,8 @@
 # Secrets:
 #   FORGEJO_RELEASE_TOKEN  Forgejo token with read/write on repository.
 #                          Optional: without it, Forgejo's release only has Linux.
+#   HOMEBREW_TAP_TOKEN     GitHub fine-grained token for the tap with Contents
+#                          read/write. Optional: without it the tap is skipped.
 #   Optional, all four to sign and notarize upgr.app (otherwise ad hoc signed):
 #   APPLE_CERTIFICATE          base64 of a Developer ID Application .p12
 #   APPLE_CERTIFICATE_PASSWORD its password
@@ -42,6 +45,7 @@ env:
   TAG: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}
   FORGEJO_SERVER: https://git.dhopcs.org
   FORGEJO_REPO: riley/upgr
+  HOMEBREW_TAP: dhopcs/homebrew-upgr
 
 defaults:
   run:
@@ -210,3 +214,29 @@ jobs:
           fi
           mapfile -t files < files.txt
           .forgejo/scripts/publish-release.sh forgejo "$TAG" notes.md "$PRERELEASE" "${files[@]}"
+      - name: Update the Homebrew tap
+        env:
+          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          PRERELEASE: ${{ steps.build.outputs.prerelease }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "HOMEBREW_TAP_TOKEN isn't set: skipping the Homebrew tap"
+            exit 0
+          fi
+          if [ "$PRERELEASE" = true ]; then
+            echo "$TAG is a pre-release: the tap keeps the last release"
+            exit 0
+          fi
+          tap=$(mktemp -d)
+          git clone -q "https://x-access-token:$TOKEN@github.com/$HOMEBREW_TAP.git" "$tap"
+          mkdir -p "$tap/Formula" "$tap/Casks"
+          cp target/distrib/upgr.rb "$tap/Formula/upgr.rb"
+          cp target/distrib/upgr-cask.rb "$tap/Casks/upgr.rb"
+          git -C "$tap" add Formula Casks
+          if git -C "$tap" diff --cached --quiet; then
+            echo "The tap already has $TAG"
+            exit 0
+          fi
+          git -C "$tap" -c user.name="upgr release" -c user.email="release@noreply.invalid" \
+            commit -q -m "upgr ${TAG#v}"
+          git -C "$tap" push -q origin HEAD

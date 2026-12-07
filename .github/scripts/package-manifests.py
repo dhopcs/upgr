@@ -11,7 +11,8 @@ DISTRIB_DIR holds the release's archives and installers. Written to OUT_DIR:
   upgr-winget-manifests.zip     manifests/d/dhopcs/upgr/VERSION/*.yaml,
                                 ready for a pull request to winget-pkgs
 
-Publishing them (a tap, a bucket, winget-pkgs) is left to their maintainers.
+The release workflow puts the cask in the tap; a Scoop bucket and winget-pkgs
+are left to their maintainers.
 Only the standard library is used. ProductCodes are read from the MSIs with
 msiinfo (msitools) when it is installed.
 """
