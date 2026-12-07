@@ -176,8 +176,18 @@ jobs:
             exit 0
           fi
           # The mirror workflow pushes tags too, but the release needs the tag
-          # there now. Pushing a tag GitHub already has is a no-op.
-          git push "https://x-access-token:$TOKEN@github.com/$REPO.git" "refs/tags/$TAG"
+          # there now. If it got there first, possibly as a lightweight tag,
+          # it only has to be on the same commit.
+          url="https://x-access-token:$TOKEN@github.com/$REPO.git"
+          there=$(git ls-remote "$url" "refs/tags/$TAG*" \
+            | awk -v t="refs/tags/$TAG" '$2 == t "^{}" { p = $1 } $2 == t { l = $1 } END { print (p ? p : l) }')
+          here=$(git rev-parse "$TAG^{commit}")
+          if [ -z "$there" ]; then
+            git push "$url" "refs/tags/$TAG"
+          elif [ "$there" != "$here" ]; then
+            echo "GitHub's $TAG is on $there, not $here" >&2
+            exit 1
+          fi
           mapfile -t files < files.txt
           .forgejo/scripts/publish-release.sh github "$TAG" notes.md "$PRERELEASE" "${files[@]}"
       - name: Publish to the AUR

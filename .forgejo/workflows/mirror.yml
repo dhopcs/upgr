@@ -26,4 +26,9 @@ jobs:
       - name: Push to GitHub
         env:
           TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
-        run: git push "https://x-access-token:$TOKEN@github.com/$GITHUB_MIRROR.git" "$GITHUB_REF"
+        run: |
+          # Checkout leaves an annotated tag lightweight: fetch it as it is.
+          case $GITHUB_REF in
+            refs/tags/*) git fetch --force origin "+$GITHUB_REF:$GITHUB_REF" ;;
+          esac
+          git push "https://x-access-token:$TOKEN@github.com/$GITHUB_MIRROR.git" "$GITHUB_REF"
