@@ -152,8 +152,10 @@
                         <!-- Toast notifications are attributed to this id (see service/notify.rs). -->
                         <ShortcutProperty Key='System.AppUserModel.ID' Value='org.dhopcs.upgr'/>
                     </Shortcut>
+                    <!-- A shortcut's component needs a per-user key path (ICE38, ICE43, ICE57),
+                         even in a per-machine install. -->
                     <RegistryValue
-                        Root='HKMU'
+                        Root='HKCU'
                         Key='Software\upgr'
                         Name='StartMenuShortcut'
                         Type='integer'
