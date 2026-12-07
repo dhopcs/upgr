@@ -420,9 +420,9 @@ mod tests {
     fn query_many_keeps_order_and_errors() {
         let engine = engine(
             vec![
-                fake("slow", &[(OpKind::Installed, "sleep 0.2; echo s 1")]),
+                fake("slow", &[(OpKind::Installed, "sleep 0.2; echo 's 1'")]),
                 fake("bad", &[(OpKind::Installed, &failing_script("oops"))]),
-                fake("fast", &[(OpKind::Installed, "echo f 1")]),
+                fake("fast", &[(OpKind::Installed, "echo 'f 1'")]),
             ],
             &[],
         );

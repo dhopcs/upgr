@@ -357,6 +357,17 @@ pub(crate) mod testing {
         }
     }
 
+    /// A file:// address for `path` that curl takes on every system: on
+    /// Windows that is `file:///C:/dir/file`.
+    pub(crate) fn file_url(path: &std::path::Path) -> String {
+        let path = path.to_string_lossy().replace('\\', "/");
+        if path.starts_with('/') {
+            format!("file://{path}")
+        } else {
+            format!("file:///{path}")
+        }
+    }
+
     /// Renders the commands for `op` as shell-like strings, for assertions.
     pub(crate) fn render(manager: &dyn Manager, op: &Operation, assume_yes: bool) -> Vec<String> {
         let opts = Options {

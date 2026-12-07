@@ -622,11 +622,13 @@ impl Release {
         if asset.is_empty() {
             format!(
                 r#"pick() {{
+  # Patterns open with ( so that bash 3.2, macOS's sh, doesn't take their
+  # ) for the end of the $( ).
   c=$(while IFS= read -r u; do
     n=$(printf '%s' "${{u##*/}}" | tr 'A-Z' 'a-z')
-    case "$n" in {NOT_PROGRAMS}) continue ;; esac
-    case "$n" in {}) ;; *) continue ;; esac
-    case "$n" in {}) printf '%s\n' "$u" ;; esac
+    case "$n" in ({NOT_PROGRAMS}) continue ;; esac
+    case "$n" in ({}) ;; (*) continue ;; esac
+    case "$n" in ({}) printf '%s\n' "$u" ;; esac
   done)
   printf '%s\n' "$c" | grep musl | head -n 1 | grep . || printf '%s\n' "$c" | head -n 1
 }}"#,
@@ -929,7 +931,7 @@ mod tests {
     use crate::engine::{Engine, Frontend};
     use crate::exec::CancelToken;
     use crate::manager::Registry;
-    use crate::manager::testing::pkgs;
+    use crate::manager::testing::{file_url, pkgs};
 
     fn release(name: &str, repo: &str) -> ReleaseConfig {
         ReleaseConfig {
@@ -1099,7 +1101,7 @@ mod tests {
             .status()
             .unwrap();
         assert!(status.success());
-        format!("file://{}", dir.join(name).display())
+        file_url(&dir.join(name))
     }
 
     /// Writes a release with the given assets as the forge's latest.
@@ -1125,7 +1127,7 @@ mod tests {
             .output()
             .unwrap();
         fs::write(dir.join(sums), output.stdout).unwrap();
-        format!("file://{}", dir.join(sums).display())
+        file_url(&dir.join(sums))
     }
 
     fn engine(releases: Vec<ReleaseConfig>, state: &Path) -> Engine {
@@ -1144,7 +1146,7 @@ mod tests {
         let text = String::from_utf8_lossy(&output.stdout);
         let hash = text.split_whitespace().next().unwrap_or_default();
         fs::write(dir.join(sums), format!("{hash}\n")).unwrap();
-        format!("file://{}", dir.join(sums).display())
+        file_url(&dir.join(sums))
     }
 
     fn run(engine: &Engine, operation: Operation) -> crate::Result<Vec<String>> {
@@ -1185,7 +1187,7 @@ mod tests {
         let bin_dir = root.path().join("bin");
         let config = ReleaseConfig {
             name: "tool".into(),
-            api: format!("file://{}", forge.join("latest.json").display()),
+            api: file_url(&forge.join("latest.json")),
             bin_dir: bin_dir.to_string_lossy().into_owned(),
             ..ReleaseConfig::default()
         };
@@ -1244,13 +1246,10 @@ mod tests {
             "#!/bin/sh\necho thing\n",
         )
         .unwrap();
-        let url = format!(
-            "file://{}",
-            forge.join("Thing-2.0-x86_64.AppImage").display()
-        );
+        let url = file_url(&forge.join("Thing-2.0-x86_64.AppImage"));
         release_json(&forge, "2.0", &[url]);
         let bin_dir = root.path().join("bin");
-        let api = format!("file://{}", forge.join("latest.json").display());
+        let api = file_url(&forge.join("latest.json"));
         let appimage = ReleaseConfig {
             name: "thing".into(),
             api: api.clone(),
@@ -1296,7 +1295,7 @@ mod tests {
         release_json(root.path(), "v3.0", &[url]);
         let config = ReleaseConfig {
             name: "tool".into(),
-            api: format!("file://{}", root.path().join("latest.json").display()),
+            api: file_url(&root.path().join("latest.json")),
             ..ReleaseConfig::default()
         };
         let probe = ReleaseSource::probe(config).unwrap();
@@ -1319,7 +1318,7 @@ mod tests {
         release_json(root.path(), "v1", &[]);
         let config = ReleaseConfig {
             name: "empty".into(),
-            api: format!("file://{}", root.path().join("latest.json").display()),
+            api: file_url(&root.path().join("latest.json")),
             ..ReleaseConfig::default()
         };
         let name = config.name.clone();

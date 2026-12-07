@@ -61,20 +61,43 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.RELEASE_TOKEN }}
       - uses: ./.forgejo/actions/rust
-      - name: Install release-plz
+      - name: Install release-plz and jq
         run: |
           curl -sSLf "https://github.com/release-plz/release-plz/releases/download/release-plz-v$RELEASE_PLZ_VERSION/release-plz-x86_64-unknown-linux-gnu.tar.gz" \
             | tar xz -C "$HOME/.cargo/bin" release-plz
+          if ! command -v jq > /dev/null; then
+            sudo=; [ "$(id -u)" = 0 ] || sudo=sudo
+            $sudo apt-get update
+            $sudo apt-get install -y --no-install-recommends jq
+          fi
           git config --global user.name "release-plz"
           git config --global user.email "release-plz@noreply.invalid"
       - name: Tag the release
         id: release
         run: |
-          release-plz release --forge gitea --git-token "$TOKEN" -o json | tee release.json
-          echo "tag=$(jq -r '.releases[0].tag // empty' release.json)" >> "$GITHUB_OUTPUT"
+          release-plz release --forge gitea --git-token "$TOKEN" -o json > release.json
+          cat release.json
+          tag=$(jq -r '.releases[0].tag // empty' release.json)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  # Apart from the tagging, so that a problem here never holds up a release.
+  release-pr:
+    needs: release-plz
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.RELEASE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN }}
+      - uses: ./.forgejo/actions/rust
       - name: Open or update the release PR
         run: |
-          git fetch --tags --force
+          curl -sSLf "https://github.com/release-plz/release-plz/releases/download/release-plz-v$RELEASE_PLZ_VERSION/release-plz-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar xz -C "$HOME/.cargo/bin" release-plz
+          git config --global user.name "release-plz"
+          git config --global user.email "release-plz@noreply.invalid"
           release-plz release-pr --forge gitea --git-token "$TOKEN"
 
   build:

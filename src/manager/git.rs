@@ -415,7 +415,9 @@ impl Manager for GitSource {
 pub(super) const PRELUDE: &str = r#"fail() { printf '%s: %s\n' "$1" "$2" >&2; exit 1; }"#;
 
 /// Succeeds when the current directory is the top of a git checkout, not just somewhere inside one.
-const AT_TOP: &str = r#"[ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ]"#;
+/// Asks git for the path from the top rather than comparing paths, which Git for Windows writes
+/// as `C:/...` and its `sh` as `/c/...`.
+const AT_TOP: &str = r#"[ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" = true ] && [ -z "$(git rev-parse --show-prefix)" ]"#;
 
 /// Succeeds when `$target` brings nothing that `$installed` lacks.
 const UP_TO_DATE: &str = r#"git merge-base --is-ancestor "$target" "$installed""#;

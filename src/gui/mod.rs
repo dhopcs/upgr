@@ -103,7 +103,7 @@ mod tests {
     use crate::config::Preset;
     use crate::exec::Escalation;
     use crate::manager::custom::CustomManagerConfig;
-    use crate::manager::testing::failing_script;
+    use crate::manager::testing::{failing_script, file_url};
     use crate::manager::{OpKind, Registry};
 
     fn fake_config() -> Config {
@@ -390,7 +390,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let config = Config {
             custom: vec![
-                source("good", &[(OpKind::Upgrade, "echo all fine")]),
+                source("good", &[(OpKind::Upgrade, "echo 'all fine'")]),
                 source(
                     "locked",
                     &[(
@@ -609,7 +609,7 @@ mod tests {
 
         let entry = &mut harness.state_mut().draft.release[0];
         entry.name = "tool".into();
-        entry.api = format!("file://{}", dir.path().join("latest.json").display());
+        entry.api = file_url(&dir.path().join("latest.json"));
         harness.run_steps(2);
         harness
             .get_by_label(&format!("{}  Run", super::icons::RUN))
@@ -680,13 +680,16 @@ mod tests {
         let saved = Config::load(&path).unwrap();
         assert!(saved.background.enabled);
         assert_eq!(saved.automations[2].id, "system");
-        assert_eq!(
-            dir.path()
-                .join("autostart")
-                .join(crate::service::login::FILE_NAME)
-                .exists(),
-            crate::service::AVAILABLE
-        );
+        // The login item is written on a worker thread after the save.
+        let login = dir
+            .path()
+            .join("autostart")
+            .join(crate::service::login::FILE_NAME);
+        if crate::service::AVAILABLE {
+            wait_for(&mut harness, |_| login.exists());
+        } else {
+            assert!(!login.exists());
+        }
     }
 
     #[test]

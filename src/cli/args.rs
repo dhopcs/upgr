@@ -335,14 +335,19 @@ mod tests {
             .iter()
             .flat_map(|(_, names)| names.iter().map(|(name, _)| *name))
             .collect();
-        for sub in cmd.get_subcommands() {
+        // Hidden commands, like askpass on macOS, stay out of the overview.
+        let shown: Vec<_> = cmd
+            .get_subcommands()
+            .filter(|sub| !sub.is_hide_set())
+            .collect();
+        for sub in &shown {
             assert!(
                 listed.contains(&sub.get_name()),
                 "`{}` is missing from GROUPS",
                 sub.get_name()
             );
         }
-        assert_eq!(listed.len(), cmd.get_subcommands().count());
+        assert_eq!(listed.len(), shown.len());
         let help = definition().render_help().to_string();
         assert!(help.contains("i, install <pkg>..."), "{help}");
         assert!(help.contains("u, up, upgrade"), "{help}");
