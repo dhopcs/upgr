@@ -35,6 +35,7 @@ on:
       tag:
         description: Existing tag to build and publish, e.g. v0.1.0
         required: true
+        type: string
 
 permissions:
   contents: write
