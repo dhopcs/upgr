@@ -255,6 +255,30 @@ impl Engine {
         })
     }
 
+    /// Starts a task: plans run one after another as one thing the user
+    /// asked for, such as "upgrade everything". The password is asked for by
+    /// the first command that needs root, and not again until the task is
+    /// dropped.
+    pub fn task(&self) -> Task {
+        Task {
+            runner: self.runner.for_task(),
+        }
+    }
+
+    /// Active managers, in display order.
+    pub fn active(&self) -> impl Iterator<Item = &Arc<dyn Manager>> {
+        self.managers()
+            .iter()
+            .filter(|m| self.is_active(m.as_ref()))
+    }
+}
+
+/// Plans run as one; see [`Engine::task`].
+pub struct Task {
+    runner: Runner,
+}
+
+impl Task {
     /// Runs a plan attached to the terminal.
     pub fn run_interactive(&self, plan: &Plan) -> Result<()> {
         plan.commands
@@ -293,13 +317,6 @@ impl Engine {
             error,
             tail: tail.into(),
         })
-    }
-
-    /// Active managers, in display order.
-    pub fn active(&self) -> impl Iterator<Item = &Arc<dyn Manager>> {
-        self.managers()
-            .iter()
-            .filter(|m| self.is_active(m.as_ref()))
     }
 }
 
@@ -446,6 +463,7 @@ mod tests {
         let plan = engine.plan("a", Operation::Upgrade).unwrap();
         let mut lines = Vec::new();
         engine
+            .task()
             .run_streaming(&plan, &CancelToken::default(), &mut |line| {
                 lines.push(line.text);
             })

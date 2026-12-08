@@ -183,6 +183,16 @@ pub enum Command {
     #[cfg(target_os = "macos")]
     #[command(hide = true)]
     Askpass,
+
+    /// Runs a task's root commands. A task starts it through sudo, pkexec
+    /// or the like when one of its commands first needs root, so the
+    /// password is asked for once per task.
+    #[cfg(unix)]
+    #[command(hide = true)]
+    Elevate {
+        /// Where the task waits for it.
+        socket: PathBuf,
+    },
 }
 
 /// `upgr config` subcommands.

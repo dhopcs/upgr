@@ -284,7 +284,9 @@ mod tests {
         let guard = lock.acquire().unwrap();
         assert!(lock.is_busy());
         drop(guard);
-        assert!(!lock.is_busy());
+        // Not `!is_busy()`: a child that another test forks keeps the lock
+        // until it execs, which acquire waits out.
+        lock.acquire().unwrap();
     }
 
     #[test]

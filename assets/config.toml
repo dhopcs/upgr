@@ -12,6 +12,8 @@ assume_yes = false
 # "auto" prefers sudo in a terminal and pkexec/run0 (graphical prompts) in the GUI.
 # On macOS it uses sudo, which asks with a password window in the GUI. On
 # Windows it uses gsudo (a UAC prompt), or Windows 11's sudo in a terminal.
+# Outside Windows the password is asked for once per task, such as upgrading
+# everything, when the task first needs root.
 escalation = "auto"
 
 # Look for updates as soon as the GUI opens.

@@ -1,13 +1,12 @@
 [package]
 name = "upgr"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
 description = "One frontend for every package manager: upgrade, search, install and remove from a CLI or a GUI"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 repository = "https://git.dhopcs.org/riley/upgr"
-homepage = "https://git.dhopcs.org/riley/upgr"
 keywords = ["package-manager", "upgrade", "pacman", "paru", "apt", "egui"]
 categories = ["command-line-utilities", "gui"]
 publish = false
@@ -108,7 +107,7 @@ panic = "abort"
 inherits = "release"
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1", default-features = false, features = ["std", "process"] }
+rustix = { version = "1.1", default-features = false, features = ["std", "process", "net"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"], optional = true }

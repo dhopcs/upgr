@@ -91,6 +91,8 @@ const RULES: &[Rule] = &[
             "a password is required",
             "a terminal is required",
             "sorry, try again",
+            // A task's password window was cancelled.
+            "administrator access was not granted",
             // macOS: the password dialog was cancelled.
             "no askpass program",
             "user canceled",

@@ -313,6 +313,7 @@ impl Mailbox {
     /// Runs `plans` one after another on a background thread, streaming their output.
     ///
     /// Step `i` of the job belongs to `plans[i]`. A failing plan does not stop the rest; cancelling does.
+    /// They run as one engine task, so root is asked for once.
     /// The task lock is held throughout, so the background service never runs a task alongside.
     pub(crate) fn run(
         &self,
@@ -326,10 +327,11 @@ impl Mailbox {
         thread::spawn(move || {
             // Without a usable lock file, run anyway rather than never.
             let guard = lock.acquire().ok();
+            let task = engine.task();
             let send = |event| mailbox.send(Msg::Job(id, event));
             for (index, plan) in plans.iter().enumerate() {
                 send(JobEvent::StepStarted(index));
-                let result = engine.run_watched(plan, &cancel, &mut |line| {
+                let result = task.run_watched(plan, &cancel, &mut |line| {
                     send(JobEvent::Line(index, line));
                 });
                 let status = match result {
@@ -347,6 +349,8 @@ impl Mailbox {
                     break;
                 }
             }
+            // Gives up root before the task shows as finished.
+            drop(task);
             send(JobEvent::Finished);
             drop(guard);
         });

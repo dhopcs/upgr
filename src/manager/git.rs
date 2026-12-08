@@ -1022,9 +1022,11 @@ mod tests {
     fn run(engine: &Engine, operation: Operation) -> crate::Result<Vec<String>> {
         let plan = engine.plan(ID, operation)?;
         let mut lines = Vec::new();
-        engine.run_streaming(&plan, &CancelToken::default(), &mut |line| {
-            lines.push(line.text);
-        })?;
+        engine
+            .task()
+            .run_streaming(&plan, &CancelToken::default(), &mut |line| {
+                lines.push(line.text);
+            })?;
         Ok(lines)
     }
 

@@ -2,6 +2,8 @@
 
 mod escalation;
 mod process;
+#[cfg(unix)]
+mod session;
 
 use std::io::{BufRead, BufReader, Read};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -16,6 +18,10 @@ use process::Signal;
 #[cfg(test)]
 pub(crate) use process::is_root;
 pub(crate) use process::{hide_console, which};
+#[cfg(unix)]
+use session::Session;
+#[cfg(unix)]
+pub(crate) use session::{serve, stand_in};
 
 use crate::manager::{CommandSpec, quote};
 use crate::{Error, Result};
@@ -74,12 +80,35 @@ pub struct Line {
 #[derive(Debug, Clone, Default)]
 pub struct Runner {
     escalator: Option<Escalator>,
+    /// On a task's runner, how its commands reach root.
+    #[cfg(unix)]
+    session: Option<Arc<Session>>,
 }
 
 impl Runner {
     /// A runner that prefixes privileged commands with `escalator`.
     pub fn new(escalator: Option<Escalator>) -> Self {
-        Self { escalator }
+        Self {
+            escalator,
+            #[cfg(unix)]
+            session: None,
+        }
+    }
+
+    /// A runner for one task. The first of its commands that needs root asks
+    /// for it, and the rest have it without asking, until this runner and its
+    /// clones are dropped. On Windows each command still asks.
+    pub fn for_task(&self) -> Self {
+        Self {
+            escalator: self.escalator.clone(),
+            #[cfg(unix)]
+            session: self.escalator.as_ref().and_then(|escalator| {
+                Session::open(escalator)
+                    .map(Arc::new)
+                    .inspect_err(|err| tracing::warn!("each command will ask for root: {err}"))
+                    .ok()
+            }),
+        }
     }
 
     /// The escalation program in use, if any.
@@ -122,13 +151,25 @@ impl Runner {
 
     fn command(&self, spec: &CommandSpec) -> Command {
         let argv = self.argv(spec);
+        let escalator = self.escalator.as_ref().filter(|_| spec.root);
+        #[cfg(unix)]
+        let (argv, escalator) = match (&self.session, escalator) {
+            // The session's `PATH` leads the escalation program's name to
+            // its stand-in, which takes the command alone.
+            (Some(_), Some(own)) => ([&argv[..1], &argv[1 + own.args.len()..]].concat(), None),
+            _ => (argv, escalator),
+        };
         let mut command = Command::new(process::program_path(&argv[0]));
         command
             .args(&argv[1..])
             .envs(spec.env.iter().map(|(k, v)| (k, v)));
         // What the escalation tool itself needs, such as sudo's askpass helper.
-        if let Some(escalator) = self.escalator.as_ref().filter(|_| spec.root) {
+        if let Some(escalator) = escalator {
             command.envs(escalator.env.iter().map(|(k, v)| (k, v)));
+        }
+        #[cfg(unix)]
+        if let Some(session) = &self.session {
+            command.envs(session.env());
         }
         command
     }
@@ -188,6 +229,7 @@ impl Runner {
     /// on Windows its process tree is ended. A command running as root
     /// through `pkexec` or `doas`, or as administrator, can't be stopped by us
     /// at all; it is then left to finish and its real result is returned.
+    /// Outside Windows a task's root commands can be stopped, through its session.
     pub fn run_streaming(
         &self,
         spec: &CommandSpec,

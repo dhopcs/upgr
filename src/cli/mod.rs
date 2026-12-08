@@ -20,7 +20,7 @@ use output::{Outcome, Spinner};
 use packages::{Change, Mode};
 
 use crate::config::{self, Config};
-use crate::engine::{Engine, Frontend};
+use crate::engine::{Engine, Frontend, Task};
 use crate::human::{self, plural};
 use crate::manager::{Category, Manager, OpKind, Operation, Package};
 use crate::resolve;
@@ -134,6 +134,25 @@ pub fn run(cli: Cli) -> anyhow::Result<bool> {
         }
         #[cfg(target_os = "macos")]
         Command::Askpass => askpass(),
+        #[cfg(unix)]
+        Command::Elevate { socket } => {
+            crate::exec::serve(&socket)?;
+            Ok(true)
+        }
+    }
+}
+
+/// When a task started upgr under the name of its escalation program, such
+/// as `pkexec`, runs the command given as root through that task and returns
+/// how it went. `None` when upgr was started as itself.
+pub fn stand_in() -> Option<ExitCode> {
+    #[cfg(unix)]
+    {
+        crate::exec::stand_in()
+    }
+    #[cfg(not(unix))]
+    {
+        None
     }
 }
 
@@ -287,11 +306,14 @@ fn tasks(
 }
 
 /// Runs each manager's operation in turn, then summarises when there were several.
+///
+/// They run as one task, so the password is asked for at most once.
 fn run_each(engine: &Engine, plans: Vec<(Arc<dyn Manager>, Operation)>, dry_run: bool) -> bool {
+    let task = engine.task();
     let mut outcomes = Vec::new();
     for (manager, operation) in &plans {
         output::section(manager.as_ref());
-        let outcome = run_plan(engine, manager.as_ref(), operation, dry_run);
+        let outcome = run_plan(engine, &task, manager.as_ref(), operation, dry_run);
         if let Outcome::Failed(reason, _) = &outcome {
             output::error(reason);
         }
@@ -315,6 +337,7 @@ fn capitalized(text: &str) -> String {
 
 fn run_plan(
     engine: &Engine,
+    task: &Task,
     manager: &dyn Manager,
     operation: &Operation,
     dry_run: bool,
@@ -330,7 +353,7 @@ fn run_plan(
         return Outcome::Skipped;
     }
     let started = Instant::now();
-    match engine.run_interactive(&plan) {
+    match task.run_interactive(&plan) {
         Ok(()) => Outcome::Done(started.elapsed()),
         Err(err) => Outcome::failed(&err),
     }

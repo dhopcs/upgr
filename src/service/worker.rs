@@ -172,6 +172,7 @@ impl Worker {
         }
         // Without a lock file (an odd runtime directory), run anyway rather than never.
         let _guard = lock.acquire();
+        let task = engine.task();
         let operation = match kind {
             OpKind::Upgrade => Operation::Upgrade,
             OpKind::Refresh => Operation::Refresh,
@@ -192,7 +193,7 @@ impl Worker {
                     for command in engine.describe(&plan) {
                         log.line(&format!("$ {command}"));
                     }
-                    engine.run_watched(&plan, &CancelToken::default(), &mut |line| {
+                    task.run_watched(&plan, &CancelToken::default(), &mut |line| {
                         log.line(&line.text);
                     })
                 }

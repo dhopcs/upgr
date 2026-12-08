@@ -380,3 +380,87 @@ fn prints_completions_and_help() {
         .stdout(predicate::str::contains("Usage: upgr"))
         .stdout(predicate::str::contains("i, install <pkg>..."));
 }
+
+/// Two sources needing root: one runs as root, the other escalates by itself
+/// twice, like an AUR helper installing each package it builds. They write
+/// to the directory upgr runs in. Their `sudo` notes each start in
+/// `sudo.log`, then runs its command as the user, or refuses with `refuse`.
+fn needing_root(refuse: bool) -> (TempDir, Command) {
+    let (dir, config) = fixture_with(
+        r#"
+[general]
+escalation = "sudo"
+
+[[custom]]
+id = "system"
+name = "System"
+root = true
+
+[custom.commands]
+upgrade = "touch system"
+
+[[custom]]
+id = "helper"
+name = "Helper"
+
+[custom.commands]
+upgrade = "sudo touch one && sudo touch two"
+"#,
+    );
+    let mut cmd = upgr(&config);
+    let sudo = dir.path().join("isolated-bin/sudo");
+    let then = if refuse { "exit 1" } else { r#"exec "$@""# };
+    fs::write(
+        &sudo,
+        format!(
+            "#!/bin/sh\necho \"$*\" >> '{}'\n[ \"$1\" = -k ] && shift\n{then}\n",
+            dir.path().join("sudo.log").display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&sudo, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    cmd.current_dir(dir.path())
+        .env("XDG_RUNTIME_DIR", dir.path());
+    (dir, cmd)
+}
+
+#[test]
+fn a_task_asks_for_root_once() {
+    let (dir, mut cmd) = needing_root(false);
+    cmd.args(["up", "-m", "system,helper"]).assert().success();
+    for file in ["system", "one", "two"] {
+        assert!(dir.path().join(file).exists(), "{file} wasn't made");
+    }
+    let log = fs::read_to_string(dir.path().join("sudo.log")).unwrap();
+    let starts: Vec<&str> = log.lines().collect();
+    assert_eq!(starts.len(), 1, "{log}");
+    assert!(
+        starts[0].starts_with("-k ") && starts[0].contains(" elevate "),
+        "{log}"
+    );
+    let left: Vec<_> = fs::read_dir(dir.path())
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("upgr-root-")
+        })
+        .collect();
+    assert!(left.is_empty(), "the session outlived its task");
+}
+
+#[test]
+fn a_refused_password_isnt_asked_for_again_in_the_task() {
+    let (dir, mut cmd) = needing_root(true);
+    cmd.args(["up", "-m", "system,helper"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "administrator access was not granted",
+        ));
+    assert!(!dir.path().join("system").exists());
+    let log = fs::read_to_string(dir.path().join("sudo.log")).unwrap();
+    assert_eq!(log.lines().count(), 1, "{log}");
+}

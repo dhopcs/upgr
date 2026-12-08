@@ -217,7 +217,10 @@ mod tests {
     fn replaces_stale_sockets() {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("stale.sock");
-        drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
+        // Not a UnixListener: another test forking at the wrong moment keeps
+        // a copy of it listening until the child execs, and then the socket
+        // looks live. A datagram socket never accepts a stream connection.
+        drop(std::os::unix::net::UnixDatagram::bind(&socket).unwrap());
         assert!(socket.exists());
         assert!(bind(&socket).unwrap().is_some());
     }
