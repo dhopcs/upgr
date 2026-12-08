@@ -314,7 +314,9 @@ pub(crate) fn stand_in() -> Option<ExitCode> {
     let socket = env::var_os(SOCKET_VAR)?;
     let mut args = env::args_os();
     let name = PathBuf::from(args.next()?);
-    if name.file_name() == env::current_exe().ok()?.file_name() {
+    // macOS gives the path upgr was started by, so the link is resolved here.
+    let exe = fs::canonicalize(env::current_exe().ok()?).ok()?;
+    if name.file_name() == exe.file_name() {
         return None;
     }
     let args: Vec<OsString> = args.collect();
