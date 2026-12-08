@@ -182,6 +182,7 @@ mod tests {
             !app.any_loading(OpKind::Updates) && !app.any_loading(OpKind::Installed)
         });
         harness.get_by_label_contains("1 update available");
+        harness.get_by_label(concat!("v", env!("CARGO_PKG_VERSION")));
         for view in View::ALL {
             open(&mut harness, view);
         }

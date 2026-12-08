@@ -59,6 +59,10 @@ impl App {
             ui.allocate_ui_with_layout(row, Layout::left_to_right(Align::Center), |ui| {
                 ui.add_space(inset);
                 ui.label(muted(format!("{} active", plural(active, "source"))).small());
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.add_space(inset);
+                    ui.label(muted(concat!("v", env!("CARGO_PKG_VERSION"))).small());
+                });
             });
         });
     }
