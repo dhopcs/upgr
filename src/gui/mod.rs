@@ -192,7 +192,9 @@ mod tests {
     fn lists_installed_and_updates() {
         let dir = tempfile::tempdir().unwrap();
         let mut harness = harness(&dir.path().join("config.toml"));
-        wait_for(&mut harness, |app| !app.any_loading(OpKind::Installed));
+        wait_for(&mut harness, |app| {
+            !app.any_loading(OpKind::Updates) && !app.any_loading(OpKind::Installed)
+        });
         open(&mut harness, View::Installed);
         harness.get_by_label("alpha");
         harness.get_by_label("beta");
